@@ -1,0 +1,5 @@
+{
+  "llm.api_type": "deepseek",
+  "llm.model": "deepseek-v4-flash",
+  "execution_service.kernel_mode": "container"
+}

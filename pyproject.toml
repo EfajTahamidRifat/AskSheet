@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asksheet"
+version = "0.1.0"
+description = "Ask your spreadsheet anything. An open-source AI data analyst based on Microsoft TaskWeaver."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Efaj Tahamid Rifat" }]
+keywords = ["ai", "data-analysis", "llm", "spreadsheet", "excel", "csv", "agent"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "numpy>=1.24.2",
+    "pandas>=2.0.0",
+    "matplotlib>=3.4",
+    "seaborn>=0.11",
+    "plotly>=5.14.1",
+    "scikit-learn>=1.2.2",
+    "python-dotenv>=1.0.0",
+    "openai>=1.42.0",
+    "anthropic>=0.40.0",
+    "pydantic>=2.8.2",
+    "pyyaml>=6.0",
+    "click>=8.0.1",
+    "jsonschema>=4.20.0",
+    "injector>=0.21.0",
+    "ijson>=3.2.3",
+    "requests>=2.31.0",
+    "tenacity>=8.2.2",
+    "colorama>=0.4.6",
+    "docker>=7.0.0",
+    "ipykernel>=6.26.0",
+]
+
+[project.optional-dependencies]
+embeddings = ["sentence-transformers>=2.2.2"]
+tracing = [
+    "opentelemetry-sdk",
+    "opentelemetry-api",
+    "opentelemetry-exporter-otlp",
+    "opentelemetry-instrumentation",
+    "tiktoken",
+]
+dev = ["pytest>=7.0.0", "vcrpy>=5.0.0"]
+
+[project.urls]
+Homepage = "https://github.com/EfajTahamidRifat/AskSheet"
+
+[tool.setuptools.packages.find]
+include = ["asksheet*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.yaml", "*.json", "*.txt"]

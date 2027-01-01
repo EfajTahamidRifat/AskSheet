@@ -1,0 +1,27 @@
+AskSheet
+Copyright (c) 2027 Efaj Tahamid Rifat
+
+This project is based on Microsoft TaskWeaver
+(https://github.com/microsoft/TaskWeaver), copyright (c) Microsoft Corporation,
+released under the MIT License. TaskWeaver was archived by Microsoft and is no
+longer developed there. AskSheet is an independent project. It is not made,
+endorsed or supported by Microsoft.
+
+What AskSheet took from TaskWeaver
+- The engine: planner, code interpreter, code execution service, memory,
+  sessions, roles, plugins, config, logging and utilities (the `asksheet/`
+  package, renamed from `taskweaver/`).
+- Unit tests (`tests/`) and the sample project (`project/`).
+
+What AskSheet changed
+- Renamed the package to `asksheet` and the config file to `asksheet_config.json`.
+- Removed the terminal chat, CLI, demo web UI, website, evaluation tools,
+  extra roles (web search, web explorer, document retriever, echo, recepta)
+  and unused plugins.
+- AI providers: kept OpenAI and Claude, added DeepSeek, Grok (xAI) and Groq
+  through one OpenAI-compatible client, and removed Azure, Azure ML, Google,
+  Ollama, Qwen and ZhipuAI.
+- Fixed tests and made tests that need Docker or optional packages skip
+  cleanly when those are missing.
+
+The main changed files carry a short note at the top.
