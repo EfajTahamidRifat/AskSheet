@@ -1,3 +1,4 @@
+import re
 from typing import Any, Dict, List, Literal, Optional, TypedDict, Union
 
 ChatMessageRoleType = Literal["system", "user", "assistant", "function"]
@@ -100,3 +101,41 @@ def serialize_prompt(
                 *[serialize_tool(tool) for tool in prompt["tools"] or []],
             ],
         )
+
+
+# ---- AskSheet: clean JSON replies from models ----
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_FENCE = re.compile(r"^\s*```[a-zA-Z]*\s*\n(.*?)\n?\s*```\s*$", re.DOTALL)
+
+
+def clean_json_reply(text: str) -> str:
+    """Return the JSON object inside a model reply.
+
+    Removes <think>...</think> reasoning blocks, ``` code fences and any words
+    before or after the JSON. If no valid JSON object is found, the text is
+    returned with only the reasoning removed, so nothing useful is lost.
+    """
+    import json
+
+    cleaned = _THINK_BLOCK.sub("", text or "")
+    # a reply cut off inside <think> has no answer after it
+    if "<think>" in cleaned.lower():
+        cleaned = cleaned[: cleaned.lower().index("<think>")]
+    cleaned = cleaned.strip()
+    fence = _FENCE.match(cleaned)
+    if fence:
+        cleaned = fence.group(1).strip()
+    try:
+        json.loads(cleaned)
+        return cleaned
+    except ValueError:
+        pass
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidate = cleaned[start : end + 1]
+        try:
+            json.loads(candidate)
+            return candidate
+        except ValueError:
+            pass
+    return cleaned

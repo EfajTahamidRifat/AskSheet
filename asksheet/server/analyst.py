@@ -6,6 +6,7 @@ tests use a fake one, so the API can be tested without an AI key.
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from dataclasses import dataclass, field
@@ -13,7 +14,20 @@ from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 from asksheet.server.settings import Settings
 
+log = logging.getLogger("asksheet.server")
+
 STEP_PREVIEW_CHARS = 2000
+MAX_ERROR_CHARS = 400
+
+
+def failure_message(reason: str) -> str:
+    """A clear answer to show when the engine could not finish a question."""
+    reason = " ".join(reason.split())[:MAX_ERROR_CHARS]
+    return (
+        "Sorry, I couldn't finish this question.\n\n"
+        f"Reason: `{reason}`\n\n"
+        "Try asking again. If it keeps failing, try a stronger model or another provider."
+    )
 # Files that AI-written code saves (charts, tables) are returned as results.
 RESULT_EXTENSIONS = (".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp", ".csv", ".xlsx", ".html", ".pdf", ".json", ".txt")
 
@@ -204,6 +218,10 @@ class EngineAnalyst:
         before = snapshot_files(session.execution_cwd)
         chat_round = session.send_message(question, files=file_list)
         result = summarize_round(chat_round)
+        if result.status == "failed":
+            reason = getattr(session, "last_error", "") or "unknown error"
+            log.warning("Question failed: %s", reason)
+            result.answer = failure_message(reason)
         saved = new_result_files(
             before,
             snapshot_files(session.execution_cwd),

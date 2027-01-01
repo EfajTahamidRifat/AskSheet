@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Dict, Generator, List, Optional
 
 from injector import inject
 
-from asksheet.llm.util import ChatMessageType, format_chat_message
+from asksheet.llm.util import ChatMessageType, clean_json_reply, format_chat_message
 
 from .base import CompletionService, EmbeddingService, LLMServiceConfig
 
@@ -115,7 +115,7 @@ class OpenAIServiceConfig(LLMServiceConfig):
         self.supports_seed = self._get_bool("supports_seed", preset.supports_seed)
         self.stop_token = self._get_list("stop_token", DEFAULT_STOP_TOKEN)
         self.temperature = self._get_float("temperature", 0)
-        self.max_tokens = self._get_int("max_tokens", 1024)
+        self.max_tokens = self._get_int("max_tokens", 4096)
         self.top_p = self._get_float("top_p", 1)
         self.frequency_penalty = self._get_float("frequency_penalty", 0)
         self.presence_penalty = self._get_float("presence_penalty", 0)
@@ -270,8 +270,26 @@ class OpenAIService(CompletionService, EmbeddingService):
 
         label = self.config.preset.label
         request = self.build_request(messages, stream, temperature, max_tokens, top_p, stop, **kwargs)
+        expects_json = "response_format" in request and request["response_format"].get("type") in (
+            "json_object",
+            "json_schema",
+        )
         try:
             res: Any = self.client.chat.completions.create(**request)
+            if stream and expects_json:
+                # Collect the whole reply, then clean it. Some models (for example
+                # reasoning models) add <think> blocks or ``` fences around JSON,
+                # which would break the engine's JSON reader.
+                role_seen: Any = None
+                parts: List[str] = []
+                for chunk in res:
+                    if not chunk.choices or chunk.choices[0].delta is None:
+                        continue
+                    delta = chunk.choices[0].delta
+                    role_seen = delta.role or role_seen
+                    parts.append(delta.content or "")
+                yield format_chat_message(role_seen or "assistant", clean_json_reply("".join(parts)))
+                return
             if stream:
                 role: Any = None
                 for chunk in res:
@@ -288,9 +306,10 @@ class OpenAIService(CompletionService, EmbeddingService):
             message = res.choices[0].message
             if message is None:
                 raise Exception(f"{label} API returned an empty response")
+            content = message.content if message.content is not None else ""
             response: ChatMessageType = format_chat_message(
                 role=message.role if message.role is not None else "assistant",
-                message=message.content if message.content is not None else "",
+                message=clean_json_reply(content) if expects_json else content,
             )
             if message.tool_calls:
                 response["role"] = "function"

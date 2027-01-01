@@ -73,7 +73,7 @@ def test_missing_api_key_gives_clear_error(monkeypatch):
 def test_openai_request_uses_max_completion_tokens_and_seed():
     svc = make_service(OpenAIService, **{"llm.api_type": "openai", "llm.api_key": "k", "llm.model": "gpt-4.1"})
     req = svc.build_request(MESSAGES, True, None, None, None, None)
-    assert req["max_completion_tokens"] == 1024
+    assert req["max_completion_tokens"] == 4096
     assert "max_tokens" not in req
     assert "seed" in req
     assert req["temperature"] == 0
@@ -92,7 +92,7 @@ def test_grok_request_has_no_stop_or_seed():
     req = svc.build_request(MESSAGES, True, None, None, None, None)
     assert "stop" not in req
     assert "seed" not in req
-    assert req["max_tokens"] == 1024
+    assert req["max_tokens"] == 4096
 
 
 @pytest.mark.parametrize("api_type", ["deepseek", "groq"])

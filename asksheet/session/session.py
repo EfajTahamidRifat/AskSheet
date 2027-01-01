@@ -84,6 +84,8 @@ class Session:
         self._init()
 
         self.round_index = 0
+        # Short reason the last question failed, shown to the user (AskSheet).
+        self.last_error: str = ""
         self.memory = Memory(session_id=self.session_id)
 
         self.session_var: Dict[str, str] = {}
@@ -164,6 +166,7 @@ class Session:
         message: str,
     ) -> Round:
         chat_round = self.memory.create_round(user_query=message)
+        self.last_error = ""
 
         self.tracing.set_span_attribute("round_id", chat_round.id)
         self.tracing.set_span_attribute("round_index", self.round_index)
@@ -253,6 +256,7 @@ class Session:
             stack_trace_str = traceback.format_exc()
             self.logger.error(stack_trace_str)
             chat_round.change_round_state("failed")
+            self.last_error = f"{type(e).__name__}: {e}"
 
             err_message = f"Cannot process your request due to Exception: {str(e)} \n {stack_trace_str}"
 

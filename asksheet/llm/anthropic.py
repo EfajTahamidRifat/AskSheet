@@ -6,7 +6,7 @@ from typing import Any, Dict, Generator, List, Optional
 
 from injector import inject
 
-from asksheet.llm.util import ChatMessageType, format_chat_message
+from asksheet.llm.util import ChatMessageType, clean_json_reply, format_chat_message
 
 from .base import CompletionService, LLMServiceConfig
 
@@ -28,7 +28,7 @@ class AnthropicServiceConfig(LLMServiceConfig):
         shared_model = self.llm_module_config.model
         # Checked when the first request is built, so the engine can start without a model.
         self.model: Optional[str] = self._get_str("model", shared_model, required=False)
-        self.max_tokens = self._get_int("max_tokens", 1024)
+        self.max_tokens = self._get_int("max_tokens", 4096)
         self.temperature = self._get_float("temperature", 0)
         self.top_p = self._get_float("top_p", 1)
         self.stop_token = self._get_list("stop_token", DEFAULT_STOP_TOKEN)
@@ -124,14 +124,15 @@ class AnthropicService(CompletionService):
     ) -> Generator[ChatMessageType, None, None]:
         request = self.build_request(messages, temperature, max_tokens, top_p, stop)
         try:
+            # The engine asks for JSON, so the full reply is collected and cleaned
+            # (Claude sometimes wraps JSON in ``` fences or adds a sentence before it).
             if stream:
                 with self.client.messages.stream(**request) as events:
-                    for text in events.text_stream:
-                        yield format_chat_message("assistant", text)
+                    text = "".join(events.text_stream)
             else:
                 response = self.client.messages.create(**request)
                 text = "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
-                yield format_chat_message("assistant", text)
+            yield format_chat_message("assistant", clean_json_reply(text))
         except Exception as e:
             raise Exception(f"Claude API request failed: {e}")
 
