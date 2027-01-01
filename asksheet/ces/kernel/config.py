@@ -10,7 +10,6 @@ c = get_config()
 c.InteractiveShellApp.extensions = ["asksheet.ces.kernel.ctx_magic"]
 c.InteractiveShell.ast_node_interactivity = "last_expr_or_assign"
 c.InteractiveShell.banner1 = "Welcome to AskSheet!"
-c.InteractiveShell.color_info = False
 c.InteractiveShell.colors = "NoColor"
 
 # inline backend configuration
