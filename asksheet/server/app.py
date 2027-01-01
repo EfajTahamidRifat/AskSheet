@@ -17,11 +17,12 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from asksheet import __version__
 from asksheet.branding import AUTHOR, PROJECT
-from asksheet.server.analyst import Analyst, EngineAnalyst
+from asksheet.server.analyst import Analyst, EngineAnalyst, ProviderChoice, key_env_for
 from asksheet.server.report import html_report, markdown_report
 from asksheet.server.settings import ALLOWED_EXTENSIONS, Settings
 from asksheet.server.store import ApiSession, Exchange, SessionStore, exchange_to_dict, safe_filename
@@ -34,6 +35,32 @@ CLEANUP_EVERY_SECONDS = 60
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=MAX_QUESTION_CHARS)
+
+
+class StartSessionRequest(BaseModel):
+    """All fields are optional. Empty fields use the server's settings."""
+
+    provider: str = Field("", max_length=20)
+    model: str = Field("", max_length=200)
+    api_key: str = Field("", max_length=500)
+    api_base: str = Field("", max_length=300)
+
+
+def provider_list() -> list:
+    from asksheet.llm.anthropic import EXAMPLE_MODEL as CLAUDE_EXAMPLE
+    from asksheet.llm.openai import PROVIDER_PRESETS
+
+    items = [
+        {"id": pid, "label": p.label, "example_model": p.example_model, "key_env": p.api_key_env}
+        for pid, p in PROVIDER_PRESETS.items()
+    ]
+    items.insert(
+        1,
+        {"id": "anthropic", "label": "Claude (Anthropic)", "example_model": CLAUDE_EXAMPLE, "key_env": "ANTHROPIC_API_KEY"},
+    )
+    for item in items:
+        item["server_key"] = bool(os.environ.get(key_env_for(item["id"])))
+    return items
 
 
 def create_app(settings: Optional[Settings] = None, analyst: Optional[Analyst] = None) -> FastAPI:
@@ -112,6 +139,8 @@ def create_app(settings: Optional[Settings] = None, analyst: Optional[Analyst] =
             "kernel_mode": settings.kernel_mode,
             "max_upload_mb": settings.max_upload_mb,
             "allowed_file_types": list(ALLOWED_EXTENSIONS),
+            "allow_user_keys": settings.allow_user_keys,
+            "providers": provider_list(),
             "ready": ready,
             "problem": problem,
         }
@@ -119,9 +148,19 @@ def create_app(settings: Optional[Settings] = None, analyst: Optional[Analyst] =
     # ---------- sessions ----------
 
     @app.post("/api/sessions", status_code=201)
-    def start_session() -> dict:
+    def start_session(body: Optional[StartSessionRequest] = None) -> dict:
+        choice = None
+        if body is not None and any([body.provider, body.model, body.api_key, body.api_base]):
+            if not settings.allow_user_keys:
+                raise HTTPException(403, "This server does not allow choosing a provider or key.")
+            choice = ProviderChoice(
+                provider=body.provider,
+                model=body.model,
+                api_key=body.api_key,
+                api_base=body.api_base,
+            )
         try:
-            engine_id = analyst.start_session()
+            engine_id = analyst.start_session(choice)
         except ValueError as e:
             raise HTTPException(400, str(e))
         session = store.create(engine_id)
@@ -218,5 +257,10 @@ def create_app(settings: Optional[Settings] = None, analyst: Optional[Analyst] =
                 headers={"Content-Disposition": "attachment; filename=asksheet-report.html"},
             )
         raise HTTPException(400, "Format must be 'html' or 'markdown'.")
+
+    # ---------- web app ----------
+    # Serve the built web app (web/out) at "/" so one command runs everything.
+    if settings.web_dir and os.path.isfile(os.path.join(settings.web_dir, "index.html")):
+        app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
 
     return app

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asksheet"
-version = "0.2.0"
+version = "0.3.0"
 description = "Ask your spreadsheet anything. An open-source AI data analyst based on Microsoft TaskWeaver."
 readme = "README.md"
 requires-python = ">=3.10"

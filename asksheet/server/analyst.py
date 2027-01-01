@@ -47,11 +47,21 @@ class AnswerResult:
     steps: List[Dict[str, str]] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class ProviderChoice:
+    """Provider settings picked in the web app. Empty fields use the server's settings."""
+
+    provider: str = ""
+    model: str = ""
+    api_key: str = ""
+    api_base: str = ""
+
+
 class Analyst(Protocol):
-    def check_ready(self) -> None:
+    def check_ready(self, choice: Optional[ProviderChoice] = None) -> None:
         """Raise ValueError with a clear message if the analyst cannot answer yet."""
 
-    def start_session(self) -> str:
+    def start_session(self, choice: Optional[ProviderChoice] = None) -> str:
         """Start an engine session and return its id."""
 
     def ask(self, session_id: str, question: str, files: List[Tuple[str, str]]) -> AnswerResult:
@@ -119,48 +129,70 @@ def safe_artifact_paths(paths: List[str], execution_cwd: str, allowed_root: str)
     return safe
 
 
+def key_env_for(provider: str) -> str:
+    from asksheet.llm.openai import PROVIDER_PRESETS
+
+    return "ANTHROPIC_API_KEY" if provider == "anthropic" else PROVIDER_PRESETS[provider].api_key_env
+
+
 class EngineAnalyst:
-    """Runs questions through the real AskSheet engine."""
+    """Runs questions through the real AskSheet engine.
+
+    One engine is kept per provider setup, so different sessions can use
+    different providers, models or keys.
+    """
 
     def __init__(self, settings: Settings):
         self.settings = settings
-        self._app: Any = None
+        self._apps: Dict[ProviderChoice, Any] = {}
         self._sessions: Dict[str, Any] = {}
         self._lock = threading.Lock()
 
-    def check_ready(self) -> None:
+    def resolve(self, choice: Optional[ProviderChoice] = None) -> ProviderChoice:
+        """Fill empty fields from the server settings and environment."""
         from asksheet.llm import SUPPORTED_API_TYPES
-        from asksheet.llm.openai import PROVIDER_PRESETS
 
+        choice = choice or ProviderChoice()
         s = self.settings
-        if s.provider not in SUPPORTED_API_TYPES:
-            raise ValueError(f"Unknown provider '{s.provider}'. Choose one of: {', '.join(SUPPORTED_API_TYPES)}.")
-        if not s.model:
-            raise ValueError("No model set. Set ASKSHEET_MODEL to a model name from your provider.")
-        key_env = "ANTHROPIC_API_KEY" if s.provider == "anthropic" else PROVIDER_PRESETS[s.provider].api_key_env
-        if not os.environ.get(key_env):
-            raise ValueError(f"No API key. Set the {key_env} environment variable.")
+        provider = (choice.provider or s.provider).strip().lower()
+        if provider not in SUPPORTED_API_TYPES:
+            raise ValueError(f"Unknown provider '{provider}'. Choose one of: {', '.join(SUPPORTED_API_TYPES)}.")
+        same_provider = provider == s.provider
+        model = choice.model.strip() or (s.model if same_provider else "")
+        api_base = choice.api_base.strip() or (s.api_base if same_provider else "")
+        api_key = choice.api_key.strip() or os.environ.get(key_env_for(provider), "")
+        return ProviderChoice(provider=provider, model=model, api_key=api_key, api_base=api_base)
 
-    def _engine(self) -> Any:
+    def check_ready(self, choice: Optional[ProviderChoice] = None) -> None:
+        resolved = self.resolve(choice)
+        if not resolved.model:
+            raise ValueError("No model set. Choose a model name from your provider.")
+        if not resolved.api_key:
+            raise ValueError(f"No API key. Add your key, or set {key_env_for(resolved.provider)} on the server.")
+
+    def _engine(self, resolved: ProviderChoice) -> Any:
         with self._lock:
-            if self._app is None:
+            app = self._apps.get(resolved)
+            if app is None:
                 from asksheet.app import AskSheetApp
 
                 s = self.settings
                 config: Dict[str, Any] = {
-                    "llm.api_type": s.provider,
-                    "llm.model": s.model,
+                    "llm.api_type": resolved.provider,
+                    "llm.model": resolved.model,
+                    "llm.api_key": resolved.api_key,
                     "execution_service.kernel_mode": s.kernel_mode,
                     "workspace.workspace_path": os.path.abspath(os.path.join(s.data_dir, "engine")),
                 }
-                if s.api_base:
-                    config["llm.api_base"] = s.api_base
-                self._app = AskSheetApp(app_dir=s.app_dir, config=config)
-            return self._app
+                if resolved.api_base:
+                    config["llm.api_base"] = resolved.api_base
+                app = AskSheetApp(app_dir=s.app_dir, config=config)
+                self._apps[resolved] = app
+            return app
 
-    def start_session(self) -> str:
-        self.check_ready()
-        session = self._engine().get_session()
+    def start_session(self, choice: Optional[ProviderChoice] = None) -> str:
+        self.check_ready(choice)
+        session = self._engine(self.resolve(choice)).get_session()
         self._sessions[session.session_id] = session
         return session.session_id
 
@@ -193,6 +225,6 @@ class EngineAnalyst:
     def close(self) -> None:
         for session_id in list(self._sessions):
             self.stop_session(session_id)
-        if self._app is not None:
-            self._app.stop()
-            self._app = None
+        for app in self._apps.values():
+            app.stop()
+        self._apps.clear()

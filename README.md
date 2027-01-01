@@ -6,11 +6,13 @@ AskSheet turns your spreadsheets into answers. Upload an Excel or CSV file and a
 
 Bring your own API key from **Claude, OpenAI, DeepSeek, Grok or Groq**. Free and open source. Self-host it in minutes.
 
+![AskSheet answering a question with a chart](docs/screenshot-chat.png)
+
 > Built on the engine of [Microsoft TaskWeaver](https://github.com/microsoft/TaskWeaver) (MIT licence). AskSheet is an independent project and is not made or endorsed by Microsoft. See [NOTICE](NOTICE).
 
 ## Status
 
-**Version 0.2 (engine + backend API).** The engine supports 5 AI providers, and the backend API handles uploads, questions, charts and reports. The web app is coming next.
+**Version 0.3 (engine + backend + web app).** Upload a file, ask questions in a chat, see charts, and download a report. Works with 5 AI providers.
 
 ## Supported AI providers
 
@@ -76,6 +78,41 @@ app.stop()
 
 Some optional features (experience memory, plugin selection) need embeddings. They are off by default. To use them, either install the free local option with `pip install -e ".[embeddings]"` (the default `sentence_transformers`), or set `"llm.embedding_api_type": "openai"` and an `OPENAI_API_KEY`. OpenAI embeddings work with any chat provider.
 
+## Run the full app (web + API)
+
+Requires Python 3.10+ and Node.js 20+.
+
+```bash
+git clone https://github.com/EfajTahamidRifat/AskSheet.git
+cd AskSheet
+pip install -e .
+cd web && npm install && npm run build && cd ..
+
+export ASKSHEET_PROVIDER=deepseek
+export ASKSHEET_MODEL=deepseek-v4-flash
+export DEEPSEEK_API_KEY="your-key"
+asksheet-server
+```
+
+Open http://127.0.0.1:8000. You can also skip the key above and paste your own key in the app.
+
+What the web app does:
+
+- A welcome screen that shows who made AskSheet
+- Choose Claude, OpenAI, DeepSeek, Grok or Groq, a model, and your own key (optional)
+- Drag and drop CSV, TSV, Excel or JSON files
+- Chat with your data, with example questions to start
+- Charts appear in the answer; the code that ran is one click away
+- Download the whole session as a report
+- Works on phones and in dark mode
+
+To work on the web app with live reload, run `asksheet-server` in one terminal and this in another:
+
+```bash
+cd web
+NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000 npm run dev   # http://localhost:3000
+```
+
 ## Backend API
 
 Start the server:
@@ -92,7 +129,7 @@ asksheet-server            # http://127.0.0.1:8000, docs at /docs
 | GET | `/api/health` | Server is up |
 | GET | `/api/about` | Project and author info (for the loading screen) |
 | GET | `/api/config` | Provider, model, limits and whether it is ready |
-| POST | `/api/sessions` | Start a new analysis session |
+| POST | `/api/sessions` | Start a session. Optional body: `provider`, `model`, `api_key` |
 | POST | `/api/sessions/{id}/files` | Upload CSV, TSV, Excel or JSON files |
 | POST | `/api/sessions/{id}/ask` | Ask a question: `{"question": "..."}` |
 | GET | `/api/sessions/{id}/artifacts/{name}` | Download a chart or result file |
@@ -115,6 +152,10 @@ Server settings (environment variables):
 | `ASKSHEET_MAX_UPLOAD_MB` | Largest upload | `25` |
 | `ASKSHEET_ALLOWED_ORIGINS` | Web addresses allowed to call the API | `http://localhost:3000` |
 | `ASKSHEET_SESSION_TTL_MIN` | Close idle sessions after this many minutes | `60` |
+| `ASKSHEET_ALLOW_USER_KEYS` | Let web users choose a provider and paste their own key | `true` |
+| `ASKSHEET_WEB_DIR` | Built web app to serve at `/` | `./web/out` |
+
+If you put AskSheet on the public internet, set `ASKSHEET_ALLOW_USER_KEYS=false` and use `container` mode, so strangers cannot run code on your server with keys or addresses of their choice.
 
 Safety built in: only allowed file types and sizes, safe file names, one question at a time per session, and result files are only served from inside the session's own folder.
 
@@ -130,7 +171,7 @@ pytest
 - [x] Engine cleaned up and renamed
 - [x] 5 AI providers: OpenAI, Claude, DeepSeek, Grok, Groq
 - [x] Backend API: upload, ask, charts, report
-- [ ] Web app: chat, charts, provider settings
+- [x] Web app: chat, charts, provider settings
 - [ ] One-command Docker setup
 
 ## Author

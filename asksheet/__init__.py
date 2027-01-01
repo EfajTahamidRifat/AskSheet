@@ -5,4 +5,4 @@ See the LICENSE and NOTICE files in the project root.
 """
 
 __author__ = "Efaj Tahamid Rifat"
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -177,7 +177,6 @@ test_workspace
 /docker/env.sh
 /docker/plan.org
 /docker/docker-compose.yml
-/web
 # /taskweaver.config
 
 
@@ -247,3 +246,6 @@ project/logs/
 project/sessions/
 project/workspace/
 asksheet-data/
+
+# web app source
+!web/lib/

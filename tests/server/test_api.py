@@ -25,14 +25,16 @@ class FakeAnalyst:
         self.started = 0
         self.stopped: List[str] = []
         self.gate = None
+        self.choices = []
 
-    def check_ready(self):
+    def check_ready(self, choice=None):
         if not self.ready:
             raise ValueError("No model set. Set ASKSHEET_MODEL.")
 
-    def start_session(self):
-        self.check_ready()
+    def start_session(self, choice=None):
+        self.check_ready(choice)
         self.started += 1
+        self.choices.append(choice)
         return f"engine-{self.started}"
 
     def ask(self, session_id, question, files):
@@ -244,3 +246,36 @@ def test_new_result_files_finds_saved_charts(tmp_path):
     after = snapshot_files(str(tmp_path))
     found = new_result_files(before, after, str(tmp_path), skip=["sales.csv"])
     assert found == [str(tmp_path / "chart.png")]
+
+
+def test_config_lists_all_five_providers(setup):
+    client, _ = setup
+    data = client.get("/api/config").json()
+    assert [p["id"] for p in data["providers"]] == ["openai", "anthropic", "deepseek", "grok", "groq"]
+    assert data["allow_user_keys"] is True
+
+
+def test_session_with_user_provider_choice(setup):
+    client, analyst = setup
+    res = client.post("/api/sessions", json={"provider": "grok", "model": "grok-4.7", "api_key": "xai-secret"})
+    assert res.status_code == 201
+    choice = analyst.choices[-1]
+    assert (choice.provider, choice.model, choice.api_key) == ("grok", "grok-4.7", "xai-secret")
+    assert "xai-secret" not in res.text
+
+
+def test_user_keys_can_be_turned_off(tmp_path):
+    settings = Settings(data_dir=str(tmp_path / "d"), allow_user_keys=False)
+    with TestClient(create_app(settings, FakeAnalyst(tmp_path))) as client:
+        assert client.post("/api/sessions", json={"api_key": "k"}).status_code == 403
+        assert client.post("/api/sessions").status_code == 201
+
+
+def test_web_app_is_served_when_built(tmp_path):
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<h1>AskSheet</h1>")
+    settings = Settings(data_dir=str(tmp_path / "d"), web_dir=str(web))
+    with TestClient(create_app(settings, FakeAnalyst(tmp_path))) as client:
+        assert "AskSheet" in client.get("/").text
+        assert client.get("/api/health").json()["status"] == "ok"
