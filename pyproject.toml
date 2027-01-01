@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asksheet"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ask your spreadsheet anything. An open-source AI data analyst based on Microsoft TaskWeaver."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,7 +37,14 @@ dependencies = [
     "colorama>=0.4.6",
     "docker>=7.0.0",
     "ipykernel>=6.26.0",
+    "openpyxl>=3.1.0",
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "python-multipart>=0.0.9",
 ]
+
+[project.scripts]
+asksheet-server = "asksheet.server.__main__:main"
 
 [project.optional-dependencies]
 embeddings = ["sentence-transformers>=2.2.2"]
@@ -48,7 +55,7 @@ tracing = [
     "opentelemetry-instrumentation",
     "tiktoken",
 ]
-dev = ["pytest>=7.0.0", "vcrpy>=5.0.0"]
+dev = ["pytest>=7.0.0", "vcrpy>=5.0.0", "httpx>=0.27.0"]
 
 [project.urls]
 Homepage = "https://github.com/EfajTahamidRifat/AskSheet"

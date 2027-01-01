@@ -10,7 +10,7 @@ Bring your own API key from **Claude, OpenAI, DeepSeek, Grok or Groq**. Free and
 
 ## Status
 
-**Version 0.1 (engine).** This release is the cleaned-up engine with support for 5 AI providers. The web app (upload, chat, charts, reports) is coming next.
+**Version 0.2 (engine + backend API).** The engine supports 5 AI providers, and the backend API handles uploads, questions, charts and reports. The web app is coming next.
 
 ## Supported AI providers
 
@@ -76,6 +76,48 @@ app.stop()
 
 Some optional features (experience memory, plugin selection) need embeddings. They are off by default. To use them, either install the free local option with `pip install -e ".[embeddings]"` (the default `sentence_transformers`), or set `"llm.embedding_api_type": "openai"` and an `OPENAI_API_KEY`. OpenAI embeddings work with any chat provider.
 
+## Backend API
+
+Start the server:
+
+```bash
+export ASKSHEET_PROVIDER=deepseek
+export ASKSHEET_MODEL=deepseek-v4-flash
+export DEEPSEEK_API_KEY="your-key"
+asksheet-server            # http://127.0.0.1:8000, docs at /docs
+```
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/health` | Server is up |
+| GET | `/api/about` | Project and author info (for the loading screen) |
+| GET | `/api/config` | Provider, model, limits and whether it is ready |
+| POST | `/api/sessions` | Start a new analysis session |
+| POST | `/api/sessions/{id}/files` | Upload CSV, TSV, Excel or JSON files |
+| POST | `/api/sessions/{id}/ask` | Ask a question: `{"question": "..."}` |
+| GET | `/api/sessions/{id}/artifacts/{name}` | Download a chart or result file |
+| GET | `/api/sessions/{id}/report?format=html` | Download a report (`html` or `markdown`) |
+| GET | `/api/sessions/{id}` | Files and past questions |
+| DELETE | `/api/sessions/{id}` | Close the session and delete its files |
+
+A question returns the answer, the code that ran, and links to any charts or files the code saved.
+
+Server settings (environment variables):
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `ASKSHEET_PROVIDER` | `openai`, `anthropic`, `deepseek`, `grok` or `groq` | `deepseek` |
+| `ASKSHEET_MODEL` | Model name (required) | none |
+| `ASKSHEET_API_BASE` | Custom API address, for example a proxy | provider default |
+| `ASKSHEET_KERNEL_MODE` | `container` (Docker, safer) or `local` | `container` |
+| `ASKSHEET_APP_DIR` | Engine project folder | `./project` |
+| `ASKSHEET_DATA_DIR` | Where uploads, charts and sessions are kept | `./asksheet-data` |
+| `ASKSHEET_MAX_UPLOAD_MB` | Largest upload | `25` |
+| `ASKSHEET_ALLOWED_ORIGINS` | Web addresses allowed to call the API | `http://localhost:3000` |
+| `ASKSHEET_SESSION_TTL_MIN` | Close idle sessions after this many minutes | `60` |
+
+Safety built in: only allowed file types and sizes, safe file names, one question at a time per session, and result files are only served from inside the session's own folder.
+
 ## Run the tests
 
 ```bash
@@ -87,7 +129,7 @@ pytest
 
 - [x] Engine cleaned up and renamed
 - [x] 5 AI providers: OpenAI, Claude, DeepSeek, Grok, Groq
-- [ ] Backend API: upload, ask, charts, report
+- [x] Backend API: upload, ask, charts, report
 - [ ] Web app: chat, charts, provider settings
 - [ ] One-command Docker setup
 
